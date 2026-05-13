@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+#PBS -N ws_qc_backfill
+#PBS -q workq
+#PBS -l walltime=12:00:00
+#PBS -l select=1:ncpus=12:mem=48gb
+#PBS -j oe
+#PBS -V
+
+set -Eeuo pipefail
+
+SAMPLESHEET="${SAMPLESHEET:-samplesheet_with_fastq.tsv}"
+
+cd "${PBS_O_WORKDIR}"
+mkdir -p logs
+
+IDX="${PBS_ARRAY_INDEX:-}"
+if [[ -z "${IDX}" ]]; then
+  echo "ERROR: PBS_ARRAY_INDEX not set" >&2
+  exit 2
+fi
+
+# Array is submitted as 1-N, so row = IDX+1 because row 1 is header
+IFS=$'\t' read -r SAMPLE_ID BAM STAR_LOG FC_SUMMARY FASTQ_R1 FASTQ_R2 < <(
+  awk -F'\t' -v r="$((IDX+1))" 'NR==r {print $1 "\t" $2 "\t" $3 "\t" $4 "\t" $5 "\t" $6; exit}' "${SAMPLESHEET}"
+)
+echo "[$(date -Is)] SAMPLE=${SAMPLE_ID}"
+
+bash run_qc_backfill_one_sample.sh \
+  --sample-id "${SAMPLE_ID}" \
+  --bam "${BAM}" \
+  --star-log "${STAR_LOG}" \
+  --fc-summary "${FC_SUMMARY}" \
+  --fastq-r1 "${FASTQ_R1}" \
+  --fastq-r2 "${FASTQ_R2}" \
+  > "logs/${SAMPLE_ID}.${PBS_JOBID}.out" \
+  2> "logs/${SAMPLE_ID}.${PBS_JOBID}.err"

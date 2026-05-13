@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+#PBS -N ws_qc_aggregate
+#PBS -q workq
+#PBS -l walltime=03:00:00
+#PBS -l select=1:ncpus=4:mem=16gb
+#PBS -j oe
+#PBS -V
+
+set -Eeuo pipefail
+cd "${PBS_O_WORKDIR}"
+
+SAMPLESHEET="${SAMPLESHEET:-samplesheet_with_fastq.tsv}"
+RESULTS_DIR="/storage/stacylab/WaterStudyRNAseq/qc_backfill_results"
+QC_MASTER="/storage/stacylab/WaterStudyRNAseq/qc/qc_out/qc_master.tsv"
+
+module purge || true
+module load conda || true
+source "$(conda info --base)/etc/profile.d/conda.sh"
+
+# 1) Python aggregation in myenv
+conda activate myenv
+which python
+python --version
+python -c "import pandas; print('pandas ok')"
+
+python aggregate_qc_backfill.py \
+  --results-dir "${RESULTS_DIR}" \
+  --qc-master "${QC_MASTER}" \
+  --samplesheet "${SAMPLESHEET}"
+
+conda deactivate
+
+# 2) MultiQC in qc env
+conda activate qc
+which multiqc
+multiqc --version
+
+multiqc "${RESULTS_DIR}/per_sample" \
+  -o "${RESULTS_DIR}/multiqc" \
+  -n waterstudy_qc_multiqc.html \
+  -f

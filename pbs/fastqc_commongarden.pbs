@@ -1,0 +1,41 @@
+#!/bin/bash
+#PBS -N FastQC_Commongarden
+#PBS -l select=1:mem=64gb:ncpus=8
+#PBS -l walltime=12:00:00
+#PBS -j oe
+#PBS -o fastqc_commongarden.log
+
+cd $PBS_O_WORKDIR
+
+module load jdk/17
+
+export FASTQC_HOME=/storage/stacylab/assembly/Software/FastQC
+
+INPUT_BASE=/storage/stacylab/rna_seq/output
+OUTPUT_DIR=$PBS_O_WORKDIR/fastqc_results
+mkdir -p "$OUTPUT_DIR"
+
+echo "[$(date)] Starting FastQC on common-garden samples..."
+
+shopt -s nullglob
+for sample_dir in "$INPUT_BASE"/*; do
+    [[ -d "$sample_dir" ]] || continue
+    # only process if there are fastq.gz files
+    fq_files=( "$sample_dir"/*.fastq.gz )
+    if (( ${#fq_files[@]} == 0 )); then
+        echo "[$(date)] No FASTQ in $(basename "$sample_dir") — skipping"
+        continue
+    fi
+
+    echo "[$(date)] Processing sample $(basename "$sample_dir")"
+    for fq in "${fq_files[@]}"; do
+        echo "  FastQC on $(basename "$fq")..."
+        "$FASTQC_HOME/fastqc" \
+            --threads 8 \
+            --outdir="$OUTPUT_DIR" \
+            "$fq"
+    done
+done
+
+echo "[$(date)] FastQC complete. Results in $OUTPUT_DIR."
+
